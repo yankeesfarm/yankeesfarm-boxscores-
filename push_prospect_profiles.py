@@ -626,6 +626,13 @@ def main():
 
     print(f"\nDone: {success} pushed, {skipped} skipped (no personId), {failed} failed")
 
+    # Make the GitHub run show RED when pushes fail, instead of a false green.
+    # Tolerates a handful of one-off failures (up to 5% of players).
+    total = success + failed
+    if total and failed > max(3, int(total * 0.05)):
+        print(f"ERROR: {failed} of {total} profile pushes failed -- marking this run as failed.")
+        sys.exit(1)
+
 
 if __name__ == "__main__":
     main()
