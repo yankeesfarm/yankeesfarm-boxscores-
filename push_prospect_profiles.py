@@ -46,10 +46,12 @@ SPORT_TO_LEVEL = {
     13: "HIA",
     14: "LOA",
     16: "FCL",  # Default for rookies; refined by team below
+    1: "MLB",
 }
 
 # Team ID → level code + display label (for stints at specific teams)
 TEAM_LABELS = {
+    147: ("MLB", "New York Yankees (MLB)"),
     531: ("AAA", "SWB RailRiders (Triple-A)"),
     1956: ("AA", "Somerset Patriots (Double-A)"),
     537: ("HIA", "Hudson Valley Renegades (High-A)"),
@@ -58,6 +60,9 @@ TEAM_LABELS = {
     635: ("DSLY", "DSL Yankees (Rookie)"),
     634: ("DSLB", "DSL Bombers (Rookie)"),
 }
+
+# Current Yankees-organization team id -> profile level code (drives the page's current level)
+CURRENT_TEAM_LEVELS = {147: "MLB", 531: "AAA", 1956: "AA", 537: "HIA", 587: "LOA", 475: "FCL", 635: "DSLY", 634: "DSLB"}
 
 HITTING_COUNT_FIELDS = [
     "gamesPlayed", "atBats", "runs", "hits", "doubles", "triples",
@@ -127,8 +132,8 @@ def build_seasons_hitter(splits):
 
         if not year or not stat:
             continue
-        # Skip MLB stats (sport_id 1) — only MiLB
-        if sport_id in (1, 21) or not team_id:  # skip MLB + MLB aggregate "all minors" rows
+        # MLB (sport_id 1) stints are included; skip only the aggregate "all minors" rows (21)
+        if sport_id == 21 or not team_id:
             continue
 
         ab = int(stat.get("atBats", 0) or 0)
@@ -196,7 +201,7 @@ def build_seasons_pitcher(splits):
 
         if not year or not stat:
             continue
-        if sport_id in (1, 21) or not team_id:  # skip MLB + MLB aggregate "all minors" rows
+        if sport_id == 21 or not team_id:
             continue
 
         ip_raw = stat.get("inningsPitched", "0")
@@ -447,6 +452,11 @@ def build_bio(person_id):
                       "pick": pk, "bonus": bonus or "—", "team": (d.get("team") or {}).get("name")})
         # signedVia only when the draft record proves it; otherwise the page shows "Details TBD"
         put("signedVia", "college" if cols else "hs")
+    put("bats", (pr.get("batSide") or {}).get("code"))
+    put("throws", (pr.get("pitchHand") or {}).get("code"))
+    cl = CURRENT_TEAM_LEVELS.get((pr.get("currentTeam") or {}).get("id"))
+    if cl:
+        put("currentLevelCode", cl)
     put("headshotUrl", f"https://img.mlbstatic.com/mlb-photos/image/upload/ar_1:1,b_auto:border,c_pad,q_auto:best/w_180/v1/people/{person_id}/headshot/milb/current")
     return bio
 
@@ -514,7 +524,7 @@ def main():
         registry = json.load(f)
 
     # All sport IDs for split queries (covers all levels)
-    all_sport_ids = [11, 12, 13, 14, 16]
+    all_sport_ids = [1, 11, 12, 13, 14, 16]
 
     players = registry.items()
     if args.slug:
