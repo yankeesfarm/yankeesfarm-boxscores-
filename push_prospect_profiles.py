@@ -264,15 +264,32 @@ def build_splits_hitter(person_id, sport_ids):
         s = combined[code]
         ab = int(s.get("atBats", 0) or 0)
         h = int(s.get("hits", 0) or 0)
+        d = int(s.get("doubles", 0) or 0)
+        t = int(s.get("triples", 0) or 0)
+        hr = int(s.get("homeRuns", 0) or 0)
+        bb = int(s.get("baseOnBalls", 0) or 0)
+        hbp = int(s.get("hitByPitch", 0) or 0)
+        sf = int(s.get("sacFlies", 0) or 0)
+        # Rate stats are recomputed from the raw counts (same rule as the rest of
+        # the pipeline). The profile page reads OBP and OPS from each split entry;
+        # leaving them out made the Season Splits tile show NaN.
+        tb = (h - d - t - hr) + 2 * d + 3 * t + 4 * hr
+        obp_den = ab + bb + hbp + sf
+        avg = round(h / ab, 3) if ab else 0.0
+        obp = round((h + bb + hbp) / obp_den, 3) if obp_den else 0.0
+        slg = round(tb / ab, 3) if ab else 0.0
         result[key] = [{
             "level": "2026",
             "AB": ab,
             "H": h,
-            "D": int(s.get("doubles", 0) or 0),
-            "HR": int(s.get("homeRuns", 0) or 0),
-            "BB": int(s.get("baseOnBalls", 0) or 0),
+            "D": d,
+            "HR": hr,
+            "BB": bb,
             "SO": int(s.get("strikeOuts", 0) or 0),
-            "AVG": round(h / ab, 3) if ab else 0,
+            "AVG": avg,
+            "OBP": obp,
+            "SLG": slg,
+            "OPS": round(obp + slg, 3),
         }]
     return result
 
