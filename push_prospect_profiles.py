@@ -89,6 +89,15 @@ def outs_to_innings_str(outs):
     return f"{outs // 3}.{outs % 3}"
 
 
+# Offseason leagues shown on profiles (kept out of season/career totals): league name -> label abbreviation
+OFFSEASON_LEAGUES = {
+    "Arizona Fall League": "AFL",
+    "Liga de Beisbol Dominicano": "LIDOM",
+    "Liga Venezuela Beisbol Profesional": "LVBP",
+    "Liga Mexicana del Pacifico": "LMP",
+}
+
+
 def get_year_by_year(person_id, group):
     """Fetch a player's career stats broken down by year and team.
     group: 'hitting' or 'pitching'.
@@ -106,10 +115,11 @@ def get_year_by_year(person_id, group):
             continue
         for sp in stats_list[0].get("splits", []):
             sid = (sp.get("sport") or {}).get("id")
-            if params.get("sportId") == 17 and (sp.get("league") or {}).get("name") != "Arizona Fall League":
-                continue  # other winter leagues are not shown
             if params.get("sportId") == 17:
-                sp = dict(sp, league={"name": "AFL"})  # label reads "Salt River Rafters (AFL)"
+                ab = OFFSEASON_LEAGUES.get((sp.get("league") or {}).get("name"))
+                if not ab:
+                    continue  # Caribbean Series, Australia, Puerto Rico etc. are not shown
+                sp = dict(sp, league={"name": ab})  # label reads e.g. "Salt River Rafters (AFL)"
             if not params and sid != 1:
                 continue  # default query: keep MLB rows only (minors already came from milb_all)
             rows.append(sp)
@@ -158,6 +168,8 @@ def build_seasons_hitter(splits):
             SPORT_TO_LEVEL.get(sport_id, "UNK"),
             f"{team_info.get('name', 'Unknown')} ({split.get('league', {}).get('name', '')})"
         ))
+        if sport_id == 17 and level_code == "AFL" and (split.get("league") or {}).get("name") != "AFL":
+            level_code = "WIN"  # Dominican / Venezuelan / Mexican winter leagues
 
         h = int(stat.get("hits", 0) or 0)
         bb = int(stat.get("baseOnBalls", 0) or 0)
@@ -227,6 +239,8 @@ def build_seasons_pitcher(splits):
             SPORT_TO_LEVEL.get(sport_id, "UNK"),
             f"{team_info.get('name', 'Unknown')} ({split.get('league', {}).get('name', '')})"
         ))
+        if sport_id == 17 and level_code == "AFL" and (split.get("league") or {}).get("name") != "AFL":
+            level_code = "WIN"  # Dominican / Venezuelan / Mexican winter leagues
 
         ip_decimal = ip_outs / 3
         h = int(stat.get("hits", 0) or 0)
