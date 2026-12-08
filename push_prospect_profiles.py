@@ -47,6 +47,7 @@ SPORT_TO_LEVEL = {
     14: "LOA",
     16: "FCL",  # Default for rookies; refined by team below
     1: "MLB",
+    17: "AFL",
 }
 
 # Team ID → level code + display label (for stints at specific teams)
@@ -90,16 +91,29 @@ def outs_to_innings_str(outs):
 
 def get_year_by_year(person_id, group):
     """Fetch a player's career stats broken down by year and team.
-    group: 'hitting' or 'pitching'."""
-    data = _get(f"/people/{person_id}/stats", {
-        "stats": "yearByYear",
-        "group": group,
-        "leagueListId": "milb_all",  # minor-league history; default query returns MLB only
-    })
-    stats_list = data.get("stats", [])
-    if not stats_list:
-        return []
-    return stats_list[0].get("splits", [])
+    group: 'hitting' or 'pitching'.
+
+    Three queries are needed because the API splits them up:
+      - leagueListId=milb_all  -> minor-league history
+      - default (no filter)    -> MLB history
+      - sportId=17             -> fall/winter leagues; only the Arizona Fall League is kept (level "AFL")
+    """
+    rows = []
+    for params in ({"leagueListId": "milb_all"}, {}, {"sportId": 17}):
+        data = _get(f"/people/{person_id}/stats", dict({"stats": "yearByYear", "group": group}, **params))
+        stats_list = data.get("stats", [])
+        if not stats_list:
+            continue
+        for sp in stats_list[0].get("splits", []):
+            sid = (sp.get("sport") or {}).get("id")
+            if params.get("sportId") == 17 and (sp.get("league") or {}).get("name") != "Arizona Fall League":
+                continue  # other winter leagues are not shown
+            if params.get("sportId") == 17:
+                sp = dict(sp, league={"name": "AFL"})  # label reads "Salt River Rafters (AFL)"
+            if not params and sid != 1:
+                continue  # default query: keep MLB rows only (minors already came from milb_all)
+            rows.append(sp)
+    return rows
 
 
 def get_game_log(person_id, group, season):
