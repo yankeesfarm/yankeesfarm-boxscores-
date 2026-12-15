@@ -622,6 +622,7 @@ def main():
                 if ptype == "hitter":
                     seasons = carry_over_wrc(endpoint, slug, seasons)
                 ok = push_to_wix(endpoint, push_key, slug, seasons, splits, monthly)
+                time.sleep(0.75)  # pace requests: Wix allows only so many per minute
             with lock:
                 counts["success" if ok else "failed"] += 1
         except Exception as e:
@@ -629,7 +630,7 @@ def main():
             with lock:
                 counts["failed"] += 1
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=3) as pool:
         list(pool.map(process, list(enumerate(players, 1))))
     success, skipped, failed = counts["success"], counts["skipped"], counts["failed"]
 
