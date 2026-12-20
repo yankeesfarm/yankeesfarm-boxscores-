@@ -521,15 +521,24 @@ def push_to_wix(endpoint, key, slug, seasons, splits, monthly_trend):
         "splits": splits,
         "monthlyTrend": monthly_trend,
     }
-    try:
-        resp = requests.post(endpoint, json=payload, timeout=20)
-        if resp.status_code == 200:
-            return True
-        print(f"    PUSH FAILED ({resp.status_code}): {resp.text[:200]}")
-        return False
-    except Exception as e:
-        print(f"    PUSH ERROR: {e}")
-        return False
+    # Wix rejects bursts ("WDE0014 requests per minute quota exceeded"); wait and retry instead of dropping the player.
+    for attempt in range(1, 7):
+        try:
+            resp = requests.post(endpoint, json=payload, timeout=20)
+            if resp.status_code == 200:
+                return True
+            if resp.status_code in (429, 500, 502, 503) and attempt < 6:
+                time.sleep(15 * attempt)
+                continue
+            print(f"    PUSH FAILED ({resp.status_code}): {resp.text[:200]}")
+            return False
+        except Exception as e:
+            if attempt < 6:
+                time.sleep(15 * attempt)
+                continue
+            print(f"    PUSH ERROR: {e}")
+            return False
+    return False
 
 
 def main():
@@ -613,6 +622,7 @@ def main():
                 if ptype == "hitter":
                     seasons = carry_over_wrc(endpoint, slug, seasons)
                 ok = push_to_wix(endpoint, push_key, slug, seasons, splits, monthly)
+                time.sleep(0.75)  # pace requests: Wix allows only so many per minute
             with lock:
                 counts["success" if ok else "failed"] += 1
         except Exception as e:
@@ -620,7 +630,7 @@ def main():
             with lock:
                 counts["failed"] += 1
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=3) as pool:
         list(pool.map(process, list(enumerate(players, 1))))
     success, skipped, failed = counts["success"], counts["skipped"], counts["failed"]
 
